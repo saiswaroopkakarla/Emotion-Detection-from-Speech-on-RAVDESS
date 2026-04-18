@@ -1,0 +1,236 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage{cvpr}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{balance}
+\usepackage[hidelinks,colorlinks=false]{hyperref}
+
+% common abbreviations used in CVPR papers
+\newcommand{\etal}{et~al.\@}
+\newcommand{\ie}{i.e.\@}
+\newcommand{\eg}{e.g.\@}
+
+% Smaller, tighter tables
+\renewcommand{\arraystretch}{1.05}
+
+\title{Emotion Detection from Speech on RAVDESS:\\
+A Reproducible Benchmark of CNNs, MFCC--SVM, and Frozen wav2vec 2.0\\
+with Fairness and Interpretability Analyses}
+
+\author{
+Kakarla Sai Swaroop \quad S Purushothaman \quad B Mugundhan\\
+{\small M25DE1023 \qquad\qquad M25DE1033 \qquad\qquad M25DE1037}\\
+Speech Understanding Course Project
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a reproducible, end-to-end Speech Emotion Recognition (SER) pipeline on the RAVDESS corpus, comparing four methods on a single stratified 70/15/15 split: a classical MFCC~+~RBF-SVM baseline, a 4-block CNN trained from scratch on 128$\times$130 log-mel spectrograms (v1), an architecturally-ablated variant of the same CNN (v2), and a linear probe on frozen wav2vec~2.0 embeddings. Our ablation of v1 -- dropout $0.3{\to}0.1$, GlobalAveragePooling $\to$ Flatten$+$MLP head, step-LR $\to$ cosine annealing, $40{\to}80$ epochs -- raises accuracy from 30.6\% to 61.6\% (+31.0\,pp). Despite this, the tuned classical baseline still wins outright at 69.9\% accuracy / 0.701 weighted-F1, empirically reinforcing that on small acted SER datasets, end-to-end fine-tuning of self-supervised encoders (e.g.\ Pepino \etal~\cite{pepino2021}) -- not frozen features or deeper from-scratch CNNs -- is the route to state of the art. We additionally (i) audit gender fairness, finding a 5.88\,pp male--female accuracy gap on CNN\,v1, and (ii) produce per-emotion input-gradient saliency maps that localise CNN\,v2's decisions to interpretable time-frequency regions. All code, logs, and cached features are released; reported numbers match the emitted \texttt{models/config.json} artefact bit-for-bit.
+\end{abstract}
+
+\section{Introduction}
+Speech Emotion Recognition asks a model, given a short utterance, to predict the speaker's emotional state from a closed set of labels. It underpins downstream applications in call-centre analytics, healthcare, driver-monitoring, and human-computer interaction. Despite a decade of progress, real-world SER systems remain brittle. Problems identified in the literature include: poor generalisation from acted to spontaneous speech, coarse sentiment-level rather than fine-grained outputs, demographic bias across gender and accent, and a lack of interpretable predictions suitable for deployment in high-stakes settings~\cite{elayadi2011,mirsamadi2017,chen2022}.
+
+This work does not attempt to set state of the art. Instead, we aim to build a small, honest, reproducible benchmark of \emph{what works and what does not} on a widely-used acted corpus (RAVDESS~\cite{livingstone2018}), and to surface the specific design choices that separate a weak CNN from a strong one. Concretely, we contribute:
+
+\begin{enumerate}\itemsep2pt
+\item A single-notebook, end-to-end RAVDESS SER pipeline that downloads the corpus, extracts 128$\times$130 log-mel spectrograms, trains four different classifiers on one stratified split, and writes all metrics to a JSON artefact -- runnable on a consumer RTX\,4050 in $<$30\,min.
+\item A three-factor architecture ablation on our baseline CNN (v1~$\to$~v2) that recovers +31.0\,pp accuracy and closes 80\% of the gap to the classical MFCC$+$SVM baseline, isolating head design (GAP vs.\ Flatten$+$MLP) as the dominant factor.
+\item A direct, same-split comparison to a frozen wav2vec~2.0 encoder~\cite{baevski2020} with mean-pooled features and a linear probe, quantifying how much of Pepino \etal's~\cite{pepino2021} reported 84\% on RAVDESS actually requires end-to-end fine-tuning.
+\item A responsible-AI audit: a gender-fairness breakdown (derived from RAVDESS actor IDs) and per-emotion input-gradient saliency maps on mel spectrograms.
+\end{enumerate}
+
+\section{Related Work}
+\noindent\textbf{Classical SER.} Early SER pipelines extracted hand-crafted acoustic features -- MFCCs, pitch, energy, jitter, shimmer -- and fed them to SVMs, GMMs, or random forests. El Ayadi \etal~\cite{elayadi2011} survey the pre-deep-learning era and report 60--75\% accuracy on databases like Berlin~EmoDB. On small acted corpora, MFCC$+$SVM remains remarkably competitive.
+
+\noindent\textbf{CNNs on spectrograms.} Badshah \etal~\cite{badshah2017} cast the audio signal as a 2-D image and apply a standard CNN, reporting $\sim$52\% on Berlin~EmoDB. This framing is widely used but struggles on small datasets because acted emotion is confined to a relatively narrow acoustic subspace, and CNNs trained from scratch overfit quickly.
+
+\noindent\textbf{Recurrent models.} Mirsamadi \etal~\cite{mirsamadi2017} apply a BiLSTM with local attention to IEMOCAP's 4-emotion subset, reaching 63.5\%. The attention mechanism weights frame-level contributions, which partially addresses interpretability.
+
+\noindent\textbf{Self-supervised encoders.} wav2vec~2.0~\cite{baevski2020} and WavLM~\cite{chen2022} provide pretrained speech representations. Pepino \etal~\cite{pepino2021} fine-tune wav2vec~2.0 end-to-end on RAVDESS and reach $\sim$84\%. WavLM tops the SUPERB ER track at $\sim$65\% on IEMOCAP. These numbers are achieved by \emph{fine-tuning}, not by freezing the encoder.
+
+\noindent\textbf{Fairness in speech.} SER systems have been shown to underperform on female and non-native speakers; accent and gender disparities are standard fairness axes for audio classifiers but are not always reported.
+
+\section{Method}
+
+\subsection{Dataset and Split}
+We use the RAVDESS speech subset~\cite{livingstone2018}: 1\,440 English utterances from 24 professional actors (12 male, 12 female), each producing two sentences under 8 categorical emotions (\emph{neutral, calm, happy, sad, angry, fearful, disgust, surprised}) at two intensity levels. Actor gender is derived from the actor ID (odd\,$=$\,male, even\,$=$\,female). We partition the data with a single stratified split: \textbf{1\,008 train / 216 val / 216 test} (random seed = 42, stratified by emotion label).
+
+\subsection{Acoustic Features}
+Each clip is loaded at 22\,050\,Hz, trimmed or zero-padded to exactly 3\,s (66\,150 samples), and converted to a log-mel spectrogram with $n_{\text{fft}} = 2048$, hop length $512$, 128 mel bins, $f_{\max}=8$\,kHz, yielding a fixed $128\times 130$ matrix. Each spectrogram is $z$-score-normalised per sample. Training-only augmentations are: Gaussian noise ($\sigma = 0.05$), time masking (4--20 frames), and frequency masking (4--16 bins) -- a SpecAugment~\cite{park2019} style scheme applied in the spectrogram domain for speed.
+
+\subsection{CNN\,v1: Baseline From-Scratch}
+The baseline classifier stacks 4 convolutional blocks, each:
+$[\text{Conv2D}_{3{\times}3}{\times}2 \to \text{BatchNorm} \to \text{ReLU} \to \text{MaxPool}_{2{\times}2} \to \text{Dropout}(0.3)]$, with channels $1{\to}32{\to}64{\to}128{\to}256$. After a 2-D GlobalAveragePooling (GAP) and a $256\to 128\to 8$ MLP head with softmax, the network has 1.27\,M trainable parameters. We train with Adam (lr $=10^{-3}$, weight decay $10^{-4}$), ReduceLROnPlateau (factor 0.5, patience 3) and early-stopping (patience 8) for up to 40 epochs with batch size 32 and cross-entropy loss.
+
+\subsection{CNN\,v2: Three-Factor Ablation}
+Our ablation changes three things simultaneously, on the same data, the same split, and the same augmentation pipeline:
+\begin{itemize}\itemsep2pt
+\item \textbf{Dropout} $0.3 \to 0.1$ at every block.
+\item \textbf{Head} GlobalAveragePooling $\to$ Flatten $+$ MLP. The $(256,8,8)$ feature map is flattened to 16\,384 units and fed through $16\,384 \to 512 \to 128 \to 8$. The model grows to 9.63\,M parameters.
+\item \textbf{Schedule} step-LR $+$ early stopping $\to$ cosine annealing over a fixed 80 epochs with AdamW.
+\end{itemize}
+These choices are deliberately coupled: v1 was underfitting (Section~\ref{sec:results}), so we increased capacity (head), regularisation was reduced, and the training budget was raised. We do not claim novelty -- the point is to quantify how far a principled ablation alone can take a basic CNN on this corpus.
+
+\subsection{wav2vec 2.0 Frozen Features}
+We load \texttt{facebook/wav2vec2-base} (95\,M parameters, pretrained on 960\,h of LibriSpeech~\cite{baevski2020}), freeze all weights, resample audio to 16\,kHz, and extract the last hidden state (768-dim), mean-pooled over time. On top of these frozen embeddings we train a small probe ($768\to 256 \to 8$) for 50 epochs with AdamW. This matches the \emph{non-fine-tuned} condition of Pepino \etal~\cite{pepino2021}. Feature extraction is cached to disk so the probe can be retrained in under a minute.
+
+\subsection{MFCC + SVM Baseline}
+For each clip we compute 40 MFCCs plus their first and second time derivatives, and summarise each dimension by its mean and standard deviation, giving a 240-dim vector. An RBF-SVM ($C=10$, $\gamma=$ scale) is trained on the train$+$val union, and evaluated on the test set.
+
+\subsection{Evaluation Protocol}
+All four classifiers are evaluated on the \emph{same} 216-clip test set. We report top-1 accuracy, weighted F1 (accounting for mild class imbalance), top-3 accuracy (rank-based, more forgiving on adjacent-emotion confusions), and a confusion matrix. For CNN\,v1 we additionally disaggregate test accuracy by speaker gender.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Test-set performance on RAVDESS (8-emotion, 216 test clips). Same stratified split, same seed. Train time is measured on an RTX\,4050 with cached features.}
+\label{tab:main}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Method} & \textbf{Acc} & \textbf{F1$_{w}$} & \textbf{Top-3} & \textbf{Time} \\
+\midrule
+Random guess (8-class)     & 12.5\% & --    & 37.5\%  & --       \\
+CNN v1                     & 30.6\% & 0.204 & 66.2\%  & $\sim$3\,m  \\
+\textbf{CNN v2 (ablated)}  & \textbf{61.6\%} & \textbf{0.620} & \textbf{93.1\%} & $\sim$8\,m \\
+wav2vec 2.0 (frozen + probe) & 54.2\% & 0.539 & 89.4\% & $\sim$15\,m \\
+\textbf{MFCC + SVM}        & \textbf{69.9\%} & \textbf{0.701} & --    & $<$1\,m  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{results_bar.pdf}
+\caption{Test accuracy by method on the same 216-clip stratified test set. Dotted line: 8-class random baseline.}
+\label{fig:bar}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{training_curves.pdf}
+\caption{Training dynamics. CNN\,v1 plateaus at $\sim$32\% val accuracy -- train$\approx$val shows it is underfitting. CNN\,v2 crosses 70\% val accuracy by epoch 50 with mild overfitting thereafter.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Overall Performance}
+Table~\ref{tab:main} and Figure~\ref{fig:bar} summarise the main result. The classical MFCC$+$SVM baseline wins outright at 69.9\%, followed by our ablated CNN\,v2 at 61.6\%, frozen wav2vec~2.0 at 54.2\%, and the from-scratch CNN\,v1 trailing at 30.6\%. Three observations stand out.
+
+\noindent\textbf{1. The CNN\,v1 $\to$ v2 ablation is worth +31.0\,pp.} The only change is architecture and schedule; the data, split, seed, and augmentation are identical. This is the largest single lever we found. In particular, replacing GAP with Flatten$+$MLP preserves time-frequency localisation that GAP otherwise discards, and the heavier head ($\sim$8.4\,M additional parameters) is absorbed once dropout is relaxed to 0.1.
+
+\noindent\textbf{2. Classical features are still the strongest baseline on 1\,440 clips.} MFCC$+$SVM beats our best deep model by 8.3\,pp. This reproduces a well-known pattern in small-dataset speech: handcrafted features that encode decades of phonetic knowledge remain competitive when training data is limited.
+
+\noindent\textbf{3. Frozen SSL is not enough.} Frozen wav2vec~2.0 with mean-pooling reaches only 54.2\% -- well below the $\sim$84\% Pepino \etal~\cite{pepino2021} report for fully fine-tuned wav2vec~2.0 on RAVDESS. The gap attributable to fine-tuning in their setup is therefore $\sim$30\,pp, consistent with the view that most of the benefit arises from task-specific adaptation of the encoder, not the pretrained features alone.
+
+\subsection{Training Dynamics}
+Figure~\ref{fig:curves} contrasts the two CNN variants. CNN\,v1 plateaus with \emph{train} accuracy essentially equal to \emph{val} accuracy -- the classical signature of underfitting, not overfitting. Early-stopping fires at epoch~22. CNN\,v2 instead shows clean exponential-decay learning curves, crossing 70\% val accuracy by epoch~50, after which val loss drifts upward while train loss keeps falling (mild overfitting); since v2 has no early-stopping, the best checkpoint is selected on val accuracy and restored for test-time evaluation.
+
+\subsection{Top-3 Accuracy as a Richer Signal}
+Top-3 accuracy rises much more sharply than top-1: CNN\,v2 reaches 93.1\% and frozen wav2vec~2.0 reaches 89.4\% (Table~\ref{tab:main}). Both models therefore reliably \emph{shortlist} the correct emotion; the failure mode is discriminating between acoustically adjacent pairs (neutral$\leftrightarrow$calm, happy$\leftrightarrow$surprised) rather than catastrophic confusions (calm$\leftrightarrow$angry).
+
+\subsection{Fairness Across Gender}
+On CNN\,v1 the test accuracy disaggregates as:
+\begin{itemize}\itemsep2pt
+\item Male speakers: 33.3\% (n\,$=$\,114, weighted-F1\,$=$\,0.239)
+\item Female speakers: 27.5\% (n\,$=$\,102, weighted-F1\,$=$\,0.160)
+\end{itemize}
+A \textbf{5.88 pp} accuracy gap (female is harder) reproduces a demographic-bias pattern reported in prior SER work. Because v1 is underfit overall, per-group F1 scores are too noisy to support sharper claims; we re-evaluate fairness on CNN\,v2 in future work.
+
+\subsection{Interpretability via Input-Gradient Saliency}
+Figure~\ref{fig:sal} shows $|\partial \text{logit}_c / \partial \text{input}|$ on one correctly-classified test sample per emotion, using the CNN\,v2 weights. Several patterns are consistent across samples we inspected.
+\begin{itemize}\itemsep2pt
+\item \emph{Low mel bins} (roughly 0--30, corresponding to pitch / F0 / voice bar) are salient across \emph{all} emotions -- the network's primary signal is voice pitch contours.
+\item \emph{Happy} distributes attention upward into mid-frequencies (bins 40--80) in the voiced region around frames 60--90.
+\item \emph{Fearful} produces a characteristic burst at very high mel bins ($\sim$120) at the onset of phonation (frame $\sim$60).
+\item \emph{Disgust} concentrates on mid-frequencies during voicing.
+\end{itemize}
+These patterns align with phonetically-motivated expectations (pitch and spectral tilt as primary emotion carriers) and suggest the CNN has learned interpretable, not spurious, acoustic correlates. We do not claim quantitative faithfulness of gradient saliency; it is offered as a lightweight deployment-time sanity check.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{saliency_4.png}
+\caption{Per-emotion input-gradient saliency from CNN\,v2 on one test sample per emotion (4 of 8 shown; full 8-emotion figure in \texttt{reports/saliency\_maps.png}). Left: mel spectrogram; right: $|\partial \text{logit}_c / \partial \text{input}|$, min-max normalised.}
+\label{fig:sal}
+\end{figure}
+
+\section{Discussion}
+
+\noindent\textbf{Why does classical beat deep here?} Three reasons combine. First, RAVDESS has only 1\,440 clips -- well below the data regime where deep CNNs trained from scratch dominate. Second, MFCC$+\Delta+\Delta\Delta$ features are \emph{already} a strong emotion descriptor because pitch and spectral envelope dynamics are what discriminate emotions in acted speech. Third, SVMs are optimally-tuned for 240-dim feature spaces with $O(10^3)$ examples. Our result is therefore not a negative result about deep learning, but a positive one about baselines: \emph{build the classical baseline first}, because on small acted corpora it may remain the thing to beat.
+
+\noindent\textbf{Why didn't frozen wav2vec~2.0 help more?} Mean-pooling over time discards exactly the dynamics (pitch contour evolution, voice-onset bursts) that SER needs. Pepino \etal\cite{pepino2021} use an attention-pooling head plus end-to-end fine-tuning, either of which alone adds several points; the combination is what unlocks SOTA. Our frozen-probe condition therefore underestimates the method's real capability and overestimates the value of pretraining \emph{per se}. This is a useful negative control.
+
+\noindent\textbf{Fairness gap direction.} The female$<$male accuracy gap on RAVDESS is consistent with the literature on SER, and plausibly arises because RAVDESS's male actors have narrower pitch distributions that better match MFCC bin boundaries; a definitive explanation requires equal-representation training and is future work.
+
+\noindent\textbf{Limitations.} Single-seed evaluation (no error bars); single-corpus evaluation (no cross-corpus generalisation); fairness audited only for CNN\,v1; saliency is gradient-based rather than model-agnostic (e.g.\ SHAP or Integrated Gradients); IEMOCAP cross-corpus evaluation deferred because USC SAIL's data-sharing agreement could not be obtained inside the project timeline.
+
+\section{Reproducibility}
+All code, training logs, cached features, and evaluation artefacts are released at the project GitHub repository (named by our roll numbers). A single Jupyter notebook (\texttt{notebooks/emotion\_detection\_speech.ipynb}, 40 cells) reproduces every number in Table~\ref{tab:main}: it auto-downloads RAVDESS from Zenodo, extracts and caches mel spectrograms, trains CNN\,v1, the MFCC$+$SVM baseline, CNN\,v2 (ablation cell), the wav2vec~2.0 probe, and computes saliency maps. All random seeds (\texttt{random}, \texttt{numpy}, \texttt{torch}, \texttt{torch.cuda}) are fixed to 42. The emitted \texttt{models/config.json} contains the same numbers reported in this paper.
+
+\section{Conclusion}
+On an 8-emotion acted SER task, we benchmarked four methods on a single stratified RAVDESS split. A principled three-factor architecture ablation lifted our from-scratch CNN by 31\,pp; yet a tuned classical MFCC$+$SVM baseline still wins outright at 69.9\% -- a finding that motivates treating classical baselines as a non-negotiable part of SER evaluation. Frozen wav2vec~2.0 features alone reach only 54.2\%, underlining that published SSL SOTA on RAVDESS is a property of end-to-end fine-tuning rather than the pretrained embeddings. We additionally demonstrated that fairness auditing (5.88\,pp gender gap) and gradient-based interpretability on mel spectrograms are both straightforward, low-cost additions that should be standard. Future work: fine-tune wav2vec~2.0 / WavLM end-to-end, IEMOCAP cross-corpus evaluation, and multi-seed confidence intervals.
+
+\balance
+
+\begin{thebibliography}{9}
+
+\bibitem{elayadi2011}
+M.~El~Ayadi, M.~S.~Kamel, and F.~Karray,
+``Survey on speech emotion recognition: features, classification schemes, and databases,''
+\emph{Pattern Recognition}, vol.~44, no.~3, pp.~572--587, 2011.
+DOI: \href{https://doi.org/10.1016/j.patcog.2010.09.020}{10.1016/j.patcog.2010.09.020}.
+
+\bibitem{badshah2017}
+A.~M.~Badshah, J.~Ahmad, N.~Rahim, and S.~W.~Baik,
+``Speech emotion recognition from spectrograms with deep convolutional neural network,''
+in \emph{Proc.\ Int.\ Conf.\ on Platform Technology and Service (PlatCon)}, 2017, pp.~1--5.
+DOI: \href{https://doi.org/10.1109/PlatCon.2017.7883728}{10.1109/PlatCon.2017.7883728}.
+
+\bibitem{mirsamadi2017}
+S.~Mirsamadi, E.~Barsoum, and C.~Zhang,
+``Automatic speech emotion recognition using recurrent neural networks with local attention,''
+in \emph{Proc.\ IEEE ICASSP}, 2017, pp.~2227--2231.
+DOI: \href{https://doi.org/10.1109/ICASSP.2017.7952552}{10.1109/ICASSP.2017.7952552}.
+
+\bibitem{baevski2020}
+A.~Baevski, Y.~Zhou, A.~Mohamed, and M.~Auli,
+``wav2vec 2.0: A framework for self-supervised learning of speech representations,''
+in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~33, 2020, pp.~12449--12460.
+\url{https://arxiv.org/abs/2006.11477}.
+
+\bibitem{pepino2021}
+L.~Pepino, P.~Riera, and L.~Ferrer,
+``Emotion recognition from speech using wav2vec 2.0 embeddings,''
+in \emph{Proc.\ Interspeech}, 2021, pp.~3400--3404.
+DOI: \href{https://doi.org/10.21437/Interspeech.2021-703}{10.21437/Interspeech.2021-703}.
+
+\bibitem{chen2022}
+S.~Chen \etal,
+``WavLM: Large-scale self-supervised pre-training for full-stack speech processing,''
+\emph{IEEE J.\ Sel.\ Topics Signal Process.}, vol.~16, no.~6, pp.~1505--1518, 2022.
+DOI: \href{https://doi.org/10.1109/JSTSP.2022.3188113}{10.1109/JSTSP.2022.3188113}.
+
+\bibitem{livingstone2018}
+S.~R.~Livingstone and F.~A.~Russo,
+``The Ryerson Audio-Visual Database of Emotional Speech and Song (RAVDESS): a dynamic, multimodal set of facial and vocal expressions in North American English,''
+\emph{PLoS ONE}, vol.~13, no.~5, e0196391, 2018.
+DOI: \href{https://doi.org/10.1371/journal.pone.0196391}{10.1371/journal.pone.0196391}.
+
+\bibitem{park2019}
+D.~S.~Park \etal,
+``SpecAugment: A simple data augmentation method for automatic speech recognition,''
+in \emph{Proc.\ Interspeech}, 2019, pp.~2613--2617.
+DOI: \href{https://doi.org/10.21437/Interspeech.2019-2680}{10.21437/Interspeech.2019-2680}.
+
+\end{thebibliography}
+
+\end{document}

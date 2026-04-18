@@ -1,0 +1,38 @@
+# Speech Emotion Recognition on RAVDESS — Python dependencies
+# Python 3.10–3.12 supported; tested on 3.12 + WSL2 Ubuntu 24.04 + RTX 4050.
+#
+# For CUDA acceleration, install torch/torchaudio FIRST from the PyTorch index,
+# then `pip install -r requirements.txt`:
+#
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements.txt
+
+# --- core deep learning ---
+torch>=2.1,<3.0
+torchaudio>=2.1,<3.0
+
+# --- pretrained self-supervised speech encoders (wav2vec 2.0) ---
+transformers>=4.35,<5.0
+
+# --- audio / feature extraction ---
+librosa==0.10.2
+soundfile>=0.12.1
+
+# --- classical ML baseline + metrics ---
+scikit-learn>=1.3,<2.0
+
+# --- numerics / dataframes ---
+numpy>=1.26,<3.0
+pandas>=2.0,<3.0
+scipy>=1.11
+
+# --- plotting / notebook UX ---
+matplotlib>=3.7
+seaborn>=0.12
+tqdm>=4.66
+Pillow>=10.0
+
+# --- notebook runtime ---
+jupyter>=1.0
+notebook>=7.0
+ipykernel>=6.25

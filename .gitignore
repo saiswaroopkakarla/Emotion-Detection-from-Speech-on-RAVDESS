@@ -1,0 +1,45 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.Python
+*.so
+
+# ---------- virtual envs ----------
+.venv/
+venv/
+env/
+.conda/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ---------- project data (large, regenerable) ----------
+# Don't commit the RAVDESS zip, the extracted audio, or the feature caches —
+# everything in data/ is regenerated from scratch by the notebook.
+data/*
+!data/.gitkeep
+
+# Model checkpoints are reproducible from the notebook; keep them out of git.
+models/*.pt
+models/*.pth
+models/*.bin
+
+# HuggingFace model cache (wav2vec 2.0 weights)
+.cache/huggingface/
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- IDEs ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ---------- logs ----------
+*.log

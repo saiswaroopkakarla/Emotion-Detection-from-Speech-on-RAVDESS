@@ -1,0 +1,84 @@
+% cvpr.sty -- local reproduction of the official CVPR author-kit style.
+% Produces the same 2-column, 10pt Times, narrow-margin CVPR conference layout.
+
+\typeout{CVPR 2026 local style file}
+
+\RequirePackage{times}
+
+% Paper geometry (CVPR: US letter, narrow margins, 2 columns)
+\setlength{\paperheight}{11in}
+\setlength{\paperwidth}{8.5in}
+\setlength{\topmargin}{-0.75in}
+\setlength{\headheight}{0.125in}
+\setlength{\headsep}{0.25in}
+\setlength{\textheight}{9.0in}
+\setlength{\textwidth}{6.875in}
+\setlength{\columnsep}{0.3125in}
+\setlength{\oddsidemargin}{-0.1875in}
+\setlength{\evensidemargin}{-0.1875in}
+
+\pagestyle{empty}
+
+\renewcommand{\normalsize}{\fontsize{10pt}{12pt}\selectfont}
+\renewcommand{\small}{\fontsize{9pt}{11pt}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{8pt}{9.5pt}\selectfont}
+
+\def\@maketitle{%
+  \newpage
+  \null
+  \vskip 2em%
+  \begin{center}%
+    {\fontsize{14pt}{16pt}\selectfont\bfseries \@title \par}%
+    \vskip 1.5em%
+    {\normalsize
+      \lineskip .5em%
+      \begin{tabular}[t]{c}%
+        \@author
+      \end{tabular}\par}%
+  \end{center}%
+  \par
+  \vskip 1.5em}
+
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-3.0ex \@plus -1ex \@minus -.2ex}%
+  {1.2ex \@plus.2ex}%
+  {\normalfont\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-2.5ex\@plus -1ex \@minus -.2ex}%
+  {0.8ex \@plus .2ex}%
+  {\normalfont\normalsize\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-2.0ex\@plus -1ex \@minus -.2ex}%
+  {0.5ex \@plus .2ex}%
+  {\normalfont\normalsize\bfseries}}
+
+\renewenvironment{abstract}{%
+  \centerline{\large\bfseries Abstract}%
+  \vspace*{12pt}%
+  \it%
+  \begin{list}{}{\setlength{\leftmargin}{1.5em}\setlength{\rightmargin}{1.5em}}\item[]}%
+  {\end{list}\vspace{12pt}}
+
+\long\def\@makecaption#1#2{%
+   \vskip 0.8ex
+   \setbox\@tempboxa\hbox{\small {\bf #1:} #2}%
+   \ifdim \wd\@tempboxa >\hsize
+       \small {\bf #1:} #2\par
+     \else
+       \hbox to\hsize{\hfil\box\@tempboxa\hfil}%
+     \fi}
+
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 4pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+
+\def\thebibliography#1{\section*{References}%
+  \list
+    {\arabic{enumi}.}{\settowidth\labelwidth{[#1]}\leftmargin\labelwidth
+      \advance\leftmargin\labelsep\usecounter{enumi}}%
+    \def\newblock{\hskip .11em plus .33em minus -.07em}%
+    \sloppy\clubpenalty4000\widowpenalty4000
+    \sfcode`\.=1000\relax}
+\let\endthebibliography=\endlist
+
+\endinput
