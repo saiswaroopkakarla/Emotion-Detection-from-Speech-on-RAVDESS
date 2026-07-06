@@ -1,7 +1,16 @@
-# Emotion Detection from Speech  RAVDESS
+# Emotion Detection from Speech — RAVDESS
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+![Dataset](https://img.shields.io/badge/Dataset-RAVDESS-orange)
+![Paper](https://img.shields.io/badge/Report-CVPR--format%20PDF-red?logo=adobe-acrobat-reader)
+
 
 **Course project: Speech Understanding**
 **Authors:** Kakarla Sai Swaroop (M25DE1023) · S Purushothaman (M25DE1033) · B Mugundhan (M25DE1037)
+
+📄 **[Read the CVPR-format paper (PDF)](https://github.com/saiswaroopkakarla/Emotion-Detection-from-Speech-on-RAVDESS/blob/main/report/main.pdf)**
 
 An end-to-end, reproducible Speech Emotion Recognition (SER) pipeline on the RAVDESS corpus. We benchmark **four methods on the same stratified split**  a classical MFCC + SVM baseline, a from-scratch CNN (v1), an architecturally-ablated CNN (v2), and a frozen wav2vec 2.0 linear probe  and evaluate all of them under a responsible-AI lens (gender fairness + gradient-based interpretability).
 
@@ -24,6 +33,13 @@ An end-to-end, reproducible Speech Emotion Recognition (SER) pipeline on the RAV
 3. **Top-3 is near-perfect** for CNN v2 (93.1 %) and wav2vec 2.0 (89.4 %) — the models reliably shortlist the correct emotion; confusion is concentrated on adjacent pairs (neutral↔calm, happy↔surprised).
 4. **Fairness (CNN v1)**: male 33.3 % (n=114) vs. female 27.5 % (n=102); gap = 5.88 pp.
 5. **Interpretability**: gradient-saliency heatmaps (`reports/saliency_maps.png`) show each emotion is driven by an interpretable time-frequency signature — low mel-bins (F0/pitch) dominate across the board, with emotion-specific high-frequency bursts for fearful and happy.
+
+
+### Gradient Saliency Maps
+
+Each emotion is driven by an interpretable time-frequency signature. Low mel-bins (F0/pitch) dominate across the board, with emotion-specific high-frequency bursts for *fearful* and *happy*.
+
+![Saliency Maps — one per emotion](https://raw.githubusercontent.com/saiswaroopkakarla/Emotion-Detection-from-Speech-on-RAVDESS/main/reports/saliency_maps.png)
 
 ---
 
@@ -68,7 +84,7 @@ An end-to-end, reproducible Speech Emotion Recognition (SER) pipeline on the RAV
 
 ## Setup
 
-### Option A — Conda (recommended)
+### Option A  Conda (recommended)
 
 ```bash
 git clone <this-repo-url>
@@ -78,7 +94,7 @@ conda activate ser
 pip install -r requirements.txt
 ```
 
-### Option B — venv
+### Option B  venv
 
 ```bash
 python3.12 -m venv .venv
