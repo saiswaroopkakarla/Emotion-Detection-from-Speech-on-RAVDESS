@@ -5,7 +5,7 @@
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Dataset](https://img.shields.io/badge/Dataset-RAVDESS-orange)
 ![Paper](https://img.shields.io/badge/Report-CVPR--format%20PDF-red?logo=adobe-acrobat-reader)
-
+[![DOI](https://img.shields.io/badge/DOI-10.13140%2FRG.2.2.11893.74724-blue)](https://doi.org/10.13140/RG.2.2.11893.74724)
 
 **Course project: Speech Understanding**
 **Authors:** Kakarla Sai Swaroop (M25DE1023) · S Purushothaman (M25DE1033) · B Mugundhan (M25DE1037)
