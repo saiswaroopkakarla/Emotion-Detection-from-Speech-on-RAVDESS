@@ -10,7 +10,7 @@
 **Course project: Speech Understanding**
 **Authors:** Kakarla Sai Swaroop (M25DE1023) · S Purushothaman (M25DE1033) · B Mugundhan (M25DE1037)
 
-📄 **[Read the CVPR-format paper (PDF)](https://github.com/saiswaroopkakarla/Emotion-Detection-from-Speech-on-RAVDESS/blob/main/report/main.pdf)**
+**[Read the paper (PDF)](https://github.com/saiswaroopkakarla/Emotion-Detection-from-Speech-on-RAVDESS/blob/main/report/main.pdf)** · **[ResearchGate](https://www.researchgate.net/publication/409180486)** · DOI: [10.13140/RG.2.2.11893.74724](https://doi.org/10.13140/RG.2.2.11893.74724)
 
 An end-to-end, reproducible Speech Emotion Recognition (SER) pipeline on the RAVDESS corpus. We benchmark **four methods on the same stratified split**  a classical MFCC + SVM baseline, a from-scratch CNN (v1), an architecturally-ablated CNN (v2), and a frozen wav2vec 2.0 linear probe  and evaluate all of them under a responsible-AI lens (gender fairness + gradient-based interpretability).
 
